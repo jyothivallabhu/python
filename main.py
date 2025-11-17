@@ -71,7 +71,7 @@ class UserInDB(UserBase):
 
 # Security
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
 
 
 def verify_password(plain_password, hashed_password):
@@ -216,6 +216,34 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = 
             "useremail": user.useremail
         }
     }
+
+
+@app.post("/token", response_model=Token)
+async def login_for_swagger(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    """Login endpoint for Swagger UI - accepts username or email as 'username' field"""
+    user = authenticate_user(db, form_data.username, form_data.password)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password. Use username or email in the username field.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user.username}, expires_delta=access_token_expires
+    )
+    
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "useremail": user.useremail
+        }
+    }
+
 
 @app.post("/auth/logout", status_code=status.HTTP_200_OK)
 async def logout(current_user: models.User = Depends(get_current_active_user)):
